@@ -5,6 +5,7 @@
 import json
 import os
 import secrets
+import traceback
 import socket
 import sys
 import threading
@@ -23,7 +24,17 @@ FONT_B = ("Microsoft YaHei UI", 10, "bold")
 FONT_T = ("Microsoft YaHei UI", 15, "bold")
 CONFIG_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "LanDrop")
 CONFIG_FILE = os.path.join(CONFIG_DIR, "receive_dir.txt")
+LOG_FILE = os.path.join(CONFIG_DIR, "landrop.log")
 DEFAULT_RECEIVE_DIR = os.path.join(os.path.expanduser("~"), "Downloads", "LanDrop接收")
+
+
+def log(msg):
+    try:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        with open(LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%m-%d %H:%M:%S") + " " + str(msg) + "\n")
+    except OSError:
+        pass
 
 
 def load_receive_dir():
@@ -66,6 +77,7 @@ class LanDropApp:
         self.root.minsize(740, 500)
         self.code = ""
         self.busy = False
+        self.cancel_flag = False
         self.peers = {}
         self.manual_peers = {}
         self.server = None
@@ -147,6 +159,9 @@ class LanDropApp:
         ttk.Button(btns, text="📂 选择文件夹", command=self.choose_dir).pack(
             side="left", fill="x", expand=True, padx=(4, 4))
         ttk.Button(btns, text="➕ 手动添加", command=self.add_manual_peer, width=12).pack(side="left")
+        self.btn_cancel = ttk.Button(left, text="✖ 取消当前传输", command=self.cancel_transfer)
+        self.btn_cancel.pack(fill="x", pady=(6, 0))
+        self.btn_cancel.state(["disabled"])
         self.lbl_target = ttk.Label(left, text="先在上方选中一台设备", style="Hint.TLabel")
         self.lbl_target.pack(anchor="w", pady=(6, 0))
 
@@ -188,6 +203,7 @@ class LanDropApp:
         self.lbl_addr.config(text=f"http://{self.app.ips[0]}:{port}")
         self.lbl_dir.config(text=self.app.dir)
         self.url = f"http://{self.app.ips[0]}:{port}"
+        log(f"启动: {self.app.name}, HTTP {port}, UDP {lan_drop.DISCOVERY_PORT}, 接收目录 {self.app.dir}, IP {self.app.ips}")
 
     def choose_receive_dir(self):
         if self.busy:
@@ -349,9 +365,14 @@ class LanDropApp:
             messagebox.showinfo("提示", "请先在左侧列表选中一台电脑。\n如果列表为空，请在另一台电脑也运行本软件，并确认两台连着同一个 Wi-Fi。")
             return None
         if self.busy:
-            messagebox.showinfo("提示", "正在传输中，请稍候")
+            messagebox.showinfo("提示", "正在传输中，请稍候。\n如果一直没动，点「✖ 取消当前传输」后重试。")
             return None
         return peer
+
+    def cancel_transfer(self):
+        self.cancel_flag = True
+        self.set_status("正在取消传输…")
+        log("用户点击取消传输")
 
     def choose_files(self):
         peer = self.check_target()
@@ -384,71 +405,100 @@ class LanDropApp:
 
     def upload_worker(self, peer, items):
         self.busy = True
+        self.cancel_flag = False
+        self.root.after(0, lambda: self.btn_cancel.state(["!disabled"]))
         ip, port, name = peer
         code = self.code
         base = f"http://{ip}:{port}"
-        for idx, (path, rel) in enumerate(items):
-            fname = rel
-            size = os.path.getsize(path)
-            uid = secrets.token_hex(12)
-            try:
-                def req(method, url, data=None, hdr=None, code_override=None):
-                    h = {"X-Code": code if code_override is None else code_override}
-                    if hdr:
-                        h.update(hdr)
-                    rq = urllib.request.Request(base + url, data=data, headers=h, method=method)
-                    with urllib.request.urlopen(rq, timeout=60) as resp:
-                        return resp.read()
-
+        log(f"开始发送 -> {name} ({ip}:{port}), 共 {len(items)} 个文件")
+        try:
+            for idx, (path, rel) in enumerate(items):
+                if self.cancel_flag:
+                    break
+                fname = rel
                 try:
-                    info = json.loads(req("GET", "/api/info"))
-                    if info.get("needCode") and not code:
-                        code = self.ask_peer_code(name)
-                        if not code:
-                            raise RuntimeError("需要对方口令")
-                        info = json.loads(req("GET", "/api/info"))
-                except urllib.error.HTTPError as e:
-                    if e.code == 403:
-                        code = self.ask_peer_code(name)
-                        if not code:
-                            raise RuntimeError("口令错误")
-                        info = json.loads(req("GET", "/api/info"))
-                    else:
-                        raise
-
-                req("POST", "/api/upload/start",
-                    json.dumps({"id": uid, "name": os.path.basename(path), "relPath": rel, "size": size}).encode("utf-8"),
-                    {"Content-Type": "application/json"})
-                chunk = info.get("chunkSize", lan_drop.CHUNK_SIZE)
-                t0 = time.time()
-                with open(path, "rb") as f:
-                    i = 0
-                    while True:
-                        buf = f.read(chunk)
-                        if not buf:
-                            break
-                        req("POST", f"/api/upload/chunk?id={uid}&index={i}", buf,
-                            {"Content-Type": "application/octet-stream"})
-                        done = min((i + 1) * chunk, size)
-                        pct = done / size * 100 if size else 100
-                        spd = done / max(time.time() - t0, 0.01)
-                        self.root.after(0, lambda p=pct, s=spd, fn=fname, n=name, k=idx, t=len(items):
-                                        (self.prog.config(value=p),
-                                         self.set_status(f"发送给 {n}：{fn} ({k+1}/{t})  {p:.0f}%  "
-                                                         f"{lan_drop.human_size(s)}/s")))
-                        i += 1
-                req("POST", f"/api/upload/finish?id={uid}")
-                self.root.after(0, lambda fn=fname, n=name: self.set_status(f"✓ 已送达 {n}：{fn}"))
-            except Exception as e:
+                    size = os.path.getsize(path)
+                except OSError as e:
+                    self.root.after(0, lambda fn=fname, err=str(e):
+                                    (self.set_status(f"✗ 读取文件失败：{fn} - {err}"),
+                                     messagebox.showerror("发送失败", f"{fn}\n{err}")))
+                    continue
+                uid = secrets.token_hex(12)
+                req = None
                 try:
-                    req("POST", f"/api/upload/cancel?id={uid}")
-                except Exception:
-                    pass
-                self.root.after(0, lambda fn=fname, err=str(e):
-                                (self.set_status(f"✗ 发送失败：{fn} - {err}"),
-                                 messagebox.showerror("发送失败", f"{fn}\n{err}")))
-        self.busy = False
-        self.root.after(0, lambda: self.prog.config(value=0))
+                    def req(method, url, data=None, hdr=None, timeout=30):
+                        h = {"X-Code": code}
+                        if hdr:
+                            h.update(hdr)
+                        rq = urllib.request.Request(base + url, data=data, headers=h, method=method)
+                        with urllib.request.urlopen(rq, timeout=timeout) as resp:
+                            return resp.read()
+
+                    self.root.after(0, lambda fn=fname, n=name, ip_=ip, port_=port:
+                                    self.set_status(f"正在连接 {n} ({ip_}:{port_})… 准备发送 {fn}"))
+                    try:
+                        info = json.loads(req("GET", "/api/info", timeout=5))
+                        if info.get("needCode") and not code:
+                            code = self.ask_peer_code(name)
+                            if not code:
+                                raise RuntimeError("需要对方口令")
+                            info = json.loads(req("GET", "/api/info", timeout=5))
+                    except urllib.error.HTTPError as e:
+                        if e.code == 403:
+                            code = self.ask_peer_code(name)
+                            if not code:
+                                raise RuntimeError("口令错误")
+                            info = json.loads(req("GET", "/api/info", timeout=5))
+                        else:
+                            raise
+                    except urllib.error.URLError as e:
+                        raise RuntimeError(
+                            f"连不上对方 {ip}:{port}（{e.reason}）。\n"
+                            f"请确认：① 对方也运行了本软件 ② 对方防火墙已放行 ③ 地址端口正确（可用「手动添加」重填）")
+
+                    if self.cancel_flag:
+                        break
+                    req("POST", "/api/upload/start",
+                        json.dumps({"id": uid, "name": os.path.basename(path), "relPath": rel, "size": size}).encode("utf-8"),
+                        {"Content-Type": "application/json"})
+                    chunk = info.get("chunkSize", lan_drop.CHUNK_SIZE)
+                    t0 = time.time()
+                    with open(path, "rb") as f:
+                        i = 0
+                        while True:
+                            if self.cancel_flag:
+                                raise RuntimeError("已取消传输")
+                            buf = f.read(chunk)
+                            if not buf:
+                                break
+                            req("POST", f"/api/upload/chunk?id={uid}&index={i}", buf,
+                                {"Content-Type": "application/octet-stream"})
+                            done = min((i + 1) * chunk, size)
+                            pct = done / size * 100 if size else 100
+                            spd = done / max(time.time() - t0, 0.01)
+                            self.root.after(0, lambda p=pct, s=spd, fn=fname, n=name, k=idx, t=len(items):
+                                            (self.prog.config(value=p),
+                                             self.set_status(f"发送给 {n}：{fn} ({k+1}/{t})  {p:.0f}%  "
+                                                             f"{lan_drop.human_size(s)}/s")))
+                            i += 1
+                    req("POST", f"/api/upload/finish?id={uid}")
+                    log(f"已送达 {name}: {fname} ({size} bytes)")
+                    self.root.after(0, lambda fn=fname, n=name: self.set_status(f"✓ 已送达 {n}：{fn}"))
+                except Exception as e:
+                    log(f"发送失败 {name}: {fname} -> {e}\n{traceback.format_exc()}")
+                    if req is not None and uid:
+                        try:
+                            req("POST", f"/api/upload/cancel?id={uid}", timeout=3)
+                        except Exception:
+                            pass
+                    self.root.after(0, lambda fn=fname, err=str(e):
+                                    (self.set_status(f"✗ 发送失败：{fn} - {err}"),
+                                     messagebox.showerror("发送失败", f"{fn}\n{err}")))
+        finally:
+            self.busy = False
+            self.cancel_flag = False
+            self.root.after(0, lambda: (self.btn_cancel.state(["disabled"]),
+                                        self.prog.config(value=0)))
 
     def ask_peer_code(self, name):
         result = []
