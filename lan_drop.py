@@ -36,7 +36,7 @@ BROADCAST_INTERVAL = 2.0
 PEER_TIMEOUT = 7.0
 DEFAULT_PORT = 8765
 DISCOVERY_PORT = 48765  # 固定 UDP 发现端口，与网页端口解耦
-VERSION = "1.1"
+VERSION = "1.4"
 
 
 def local_ips():
@@ -115,6 +115,8 @@ class AppState:
         self.device_id = secrets.token_hex(8)
         self.ips = local_ips()
         self.peers = {}          # id -> {name, ip, port, seen}
+        self.messages = []       # 最近收到的文字消息
+        self.msg_seq = 0
         self.uploads = {}        # id -> dict
         self.lock = threading.Lock()
         os.makedirs(self.dir, exist_ok=True)
@@ -553,6 +555,11 @@ class Handler(BaseHTTPRequestHandler):
                 peers = [dict(v, seen=None) for v in self.app.peers.values()]
             self.send_json(200, peers)
             return
+        if path == "/api/messages":
+            with self.app.lock:
+                msgs = list(self.app.messages)
+            self.send_json(200, msgs)
+            return
         if path == "/api/files":
             items = []
             try:
@@ -616,6 +623,24 @@ class Handler(BaseHTTPRequestHandler):
         p = urlparse(self.path)
         path, qs = p.path, p.query
         if not self.check_auth():
+            return
+        if path == "/api/message":
+            try:
+                data = json.loads(self.read_body().decode("utf-8"))
+                sender = str(data.get("from", "对方"))[:60]
+                text = str(data.get("text", "")).strip()
+                if not text or len(text) > 2000:
+                    raise ValueError("消息不能为空且不超过 2000 字")
+                with self.app.lock:
+                    self.app.msg_seq += 1
+                    msg = {"seq": self.app.msg_seq, "from": sender, "text": text,
+                           "time": time.strftime("%H:%M:%S")}
+                    self.app.messages.append(msg)
+                    self.app.messages = self.app.messages[-100:]
+                print(f"[消息] {sender}: {text}", flush=True)
+                self.send_json(200, {"ok": True})
+            except Exception as e:
+                self.send_json(400, {"error": str(e)})
             return
         if path == "/api/upload/start":
             try:
