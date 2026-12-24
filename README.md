@@ -6,7 +6,7 @@
 
 | 平台 | 最新版本 | 直接下载链接 | 说明 |
 |---|---|---|---|
-| **Windows 电脑版** | **v3.0** | **[点击下载 LanDrop.exe](https://github.com/shanhong2021/landrop-transfer/releases/download/win-v3.0/LanDrop.exe)** | 约 30.9 MB，双击即用，无需安装 Python |
+| **Windows 电脑版** | **v3.0** | **[点击下载 LanDrop.exe](https://github.com/shanhong2021/landrop-transfer/releases/download/win-v3.1/LanDrop.exe)** | 约 30.9 MB，双击即用，无需安装 Python |
 | **安卓手机版** | **v1.0.8** | **[点击下载 LanDrop-Android-v1.0.8.apk](https://github.com/shanhong2021/landrop-transfer/releases/download/android-v1.0/LanDrop-Android-v1.0.8.apk)** | 覆盖安装即可，无需卸载旧版 |
 
 - 电脑版 Release 页面：<https://github.com/shanhong2021/landrop-transfer/releases/tag/win-v3.0>
