@@ -6,10 +6,10 @@
 
 | 平台 | 最新版本 | 直接下载链接 | 说明 |
 |---|---|---|---|
-| **Windows 电脑版** | **v3.0** | **[点击下载 LanDrop.exe](https://github.com/shanhong2021/landrop-transfer/releases/download/win-v3.1/LanDrop.exe)** | 约 30.9 MB，双击即用，无需安装 Python |
-| **安卓手机版** | **v1.0.8** | **[点击下载 LanDrop-Android-v1.0.8.apk](https://github.com/shanhong2021/landrop-transfer/releases/download/android-v1.0/LanDrop-Android-v1.0.8.apk)** | 覆盖安装即可，无需卸载旧版 |
+| **Windows 电脑版** | **v3.2** | **[点击下载 LanDrop.exe](https://github.com/shanhong2021/landrop-transfer/releases/download/win-v3.2/LanDrop.exe)** | 约 30.9 MB，双击即用，无需安装 Python |
+| **安卓手机版** | **v1.0.9** | **[点击下载 LanDrop-Android-v1.0.9.apk](https://github.com/shanhong2021/landrop-transfer/releases/download/android-v1.0/LanDrop-Android-v1.0.9.apk)** | 覆盖安装即可，无需卸载旧版 |
 
-- 电脑版 Release 页面：<https://github.com/shanhong2021/landrop-transfer/releases/tag/win-v3.0>
+- 电脑版 Release 页面：<https://github.com/shanhong2021/landrop-transfer/releases/tag/win-v3.2>
 - 安卓版 Release 页面：<https://github.com/shanhong2021/landrop-transfer/releases/tag/android-v1.0>
 - 所有历史与最新版本列表：<https://github.com/shanhong2021/landrop-transfer/releases>
 
@@ -22,7 +22,9 @@
 - **改名字 / 换头像**：电脑点左下角自己的头像或名字；手机点左上角自己的头像。电脑端选图后支持拖动、拉伸选取照片区域并预览圆形效果。
 - **给对方改备注**：电脑选中对方后点上方「✎ 备注」（或右键设备）；手机点会话栏的「改备注」。
 - **暗色背景**：电脑右上角顶栏点「🌙 暗色」，立即切换柔和深灰背景，下次打开自动记住。
+- **复制粘贴文字**：电脑上点消息右上角「⧉」或右键/双击复制（Ctrl+V 粘贴）；手机上点「⧉」或长按气泡复制，点底部「📋 粘贴」一键贴入输入框。
 - **来消息提醒**：手机前台弹顶部横幅和红点，后台弹系统通知；若通知不弹横幅，进手机「设置 → 通知与状态栏」开启悬浮通知，或在 LanDrop 设置里点通知权限按钮直达。
 
 ## 校验信息
-- `win-v3.0` 的 `LanDrop.exe` SHA256：`9b03545abb8ec9640efa4a0a1bd00e010bfcc53b6b93ef11691f58b84791d0f0`
+- `win-v3.2` 的 `LanDrop.exe` SHA256：`5d9c836b80e3ed57e2159ce53d579b90008043872256abf0390a09edf200d701`
+- `android-v1.0` 的 `LanDrop-Android-v1.0.9.apk` SHA256：`4fc74bb352e1e675fb3b8f3b6676a287739e90a4cc382652444d60f9b1912862`
